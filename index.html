@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Natuurspeurders bij De Schatberg</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<style>
+  :root{
+    --groen:#3b6b35; --groen-donker:#274a24; --beige:#f6f1e7; --wit:#ffffff;
+    --tekst:#2b2b2b; --accent:#c94f2c;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;font-family:"Aptos","Segoe UI",Arial,sans-serif;color:var(--tekst);background:var(--beige);}
+  #app{display:flex;flex-direction:column;height:100vh;min-height:520px;}
+
+  header{
+    background:var(--groen-donker);color:var(--wit);padding:.6rem .9rem;
+    display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;z-index:1000;
+  }
+  header h1{font-size:1.05rem;margin:0 .6rem 0 0;font-weight:600;white-space:nowrap;}
+  header .spacer{flex:1;}
+  .btn{
+    border:none;border-radius:8px;padding:.5rem .8rem;font-size:.85rem;font-weight:600;
+    cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;
+  }
+  .btn-primary{background:var(--accent);color:#fff;}
+  .btn-primary:hover{background:#a83f21;}
+  .btn-secondary{background:#ffffff22;color:#fff;}
+  .btn-secondary:hover{background:#ffffff3a;}
+  input[type=file]{display:none;}
+
+  #map{position:absolute;inset:0;}
+
+  .legenda{
+    position:absolute;left:.6rem;bottom:1.2rem;background:#fffffff0;border-radius:10px;
+    padding:.5rem .7rem;font-size:.78rem;box-shadow:0 2px 8px #0003;z-index:500;line-height:1.5;
+  }
+  .legenda strong{display:block;margin-bottom:.2rem;font-size:.8rem;}
+
+  /* modal */
+  #overlay{
+    position:fixed;inset:0;background:#00000066;display:none;align-items:center;justify-content:center;
+    z-index:2000;padding:1rem;
+  }
+  #overlay.open{display:flex;}
+  #form-card{
+    background:#fff;border-radius:14px;max-width:420px;width:100%;max-height:92vh;overflow-y:auto;
+    padding:1.1rem 1.2rem 1.3rem;box-shadow:0 10px 30px #0004;
+  }
+  #form-card h2{margin:0 0 .8rem;font-size:1.1rem;color:var(--groen-donker);}
+  .veld{margin-bottom:.7rem;}
+  .veld label{display:block;font-size:.82rem;font-weight:600;margin-bottom:.25rem;color:#444;}
+  .veld input[type=text],.veld input[type=date],.veld input[type=time],.veld select,.veld textarea{
+    width:100%;padding:.5rem .55rem;border:1px solid #ccc;border-radius:8px;font-size:.9rem;font-family:inherit;
+  }
+  .veld textarea{resize:vertical;min-height:60px;}
+  .cat-kiezer{display:flex;flex-wrap:wrap;gap:.4rem;}
+  .cat-optie{
+    border:2px solid #ddd;border-radius:10px;padding:.4rem .55rem;cursor:pointer;font-size:1.3rem;
+    background:#fafafa;line-height:1;
+  }
+  .cat-optie.actief{border-color:var(--groen);background:#e7f0e5;}
+  #foto-preview{max-width:100%;max-height:140px;border-radius:8px;margin-top:.4rem;display:none;}
+  .form-acties{display:flex;justify-content:space-between;gap:.5rem;margin-top:1rem;}
+  .form-acties .links{display:flex;gap:.5rem;}
+
+  .leaflet-popup-content{font-size:.85rem;line-height:1.4;}
+  .popup-titel{font-weight:700;font-size:.95rem;margin-bottom:.2rem;}
+  .popup-meta{color:#666;font-size:.78rem;margin-bottom:.35rem;}
+  .popup-foto{max-width:100%;border-radius:6px;margin:.3rem 0;}
+  .popup-acties{display:flex;gap:.4rem;margin-top:.4rem;}
+  .popup-acties button{
+    border:none;border-radius:6px;padding:.3rem .5rem;font-size:.78rem;cursor:pointer;font-weight:600;
+  }
+  .popup-bewerk{background:#e7f0e5;color:var(--groen-donker);}
+  .popup-verwijder{background:#fbe4e0;color:var(--accent);}
+
+  .schatberg-icon{font-size:1.6rem;filter:drop-shadow(0 1px 2px #0006);}
+  .vondst-icon{
+    font-size:1.25rem;display:flex;align-items:center;justify-content:center;
+    width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid var(--groen);
+    box-shadow:0 1px 4px #0004;
+  }
+
+  @media (max-width:520px){
+    header h1{font-size:.9rem;}
+    .btn{padding:.45rem .6rem;font-size:.78rem;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🌿 Natuurspeurders &mdash; De Schatberg</h1>
+    <div class="spacer"></div>
+    <button class="btn btn-primary" id="btn-nieuw">➕ Nieuwe vondst</button>
+    <button class="btn btn-secondary" id="btn-locatie">📍 Mijn locatie</button>
+    <button class="btn btn-secondary" id="btn-export">⬇️ Exporteren</button>
+    <button class="btn btn-secondary" id="btn-import">⬆️ Importeren</button>
+    <input type="file" id="import-file" accept="application/json">
+  </header>
+
+  <div style="position:relative;flex:1;min-height:0;">
+    <div id="map"></div>
+    <div class="legenda">
+      <strong>Legenda</strong>
+      🐦 vogel &nbsp; 🦔 zoogdier &nbsp; 🦋 insect<br>
+      🌿 plant &nbsp; 🍄 paddenstoel &nbsp; 📍 overig
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="form-card">
+    <h2 id="form-titel">Nieuwe vondst</h2>
+    <input type="hidden" id="v-id">
+    <input type="hidden" id="v-lat">
+    <input type="hidden" id="v-lng">
+
+    <div class="veld">
+      <label>Categorie</label>
+      <div class="cat-kiezer" id="cat-kiezer"></div>
+    </div>
+
+    <div class="veld">
+      <label for="v-naam">Wat heb je gevonden? (naam/soort)</label>
+      <input type="text" id="v-naam" placeholder="bv. Egel, Merel, Vliegenzwam...">
+    </div>
+
+    <div class="veld" style="display:flex;gap:.6rem;">
+      <div style="flex:1;">
+        <label for="v-datum">Datum</label>
+        <input type="date" id="v-datum">
+      </div>
+      <div style="flex:1;">
+        <label for="v-tijd">Tijd</label>
+        <input type="time" id="v-tijd">
+      </div>
+    </div>
+
+    <div class="veld">
+      <label for="v-notitie">Notities / omstandigheden</label>
+      <textarea id="v-notitie" placeholder="bv. bij de vijver, onder een boomstam, weer: zonnig..."></textarea>
+    </div>
+
+    <div class="veld">
+      <label>Foto (optioneel)</label>
+      <button class="btn btn-secondary" type="button" id="btn-foto-kiezen">📷 Foto kiezen</button>
+      <input type="file" id="v-foto" accept="image/*">
+      <img id="foto-preview">
+    </div>
+
+    <div class="form-acties">
+      <div class="links">
+        <button class="btn btn-primary" id="btn-opslaan">Opslaan</button>
+        <button class="btn btn-secondary" id="btn-annuleren">Annuleren</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function(){
+  "use strict";
+
+  var CAMPING = [51.38655, 5.97260]; // opgegeven door gebruiker
+  var STORAGE_KEY = "schatberg_natuurvondsten_v1";
+
+  var CATEGORIEEN = [
+    {id:"vogel", emoji:"🐦", label:"Vogel"},
+    {id:"zoogdier", emoji:"🦔", label:"Zoogdier"},
+    {id:"insect", emoji:"🦋", label:"Insect"},
+    {id:"plant", emoji:"🌿", label:"Plant"},
+    {id:"paddenstoel", emoji:"🍄", label:"Paddenstoel"},
+    {id:"overig", emoji:"📍", label:"Overig"}
+  ];
+
+  // ---------- Kaart ----------
+  var map = L.map("map", {
+    center: CAMPING,
+    zoom: 14,
+    minZoom: 11,
+    maxZoom: 19
+  });
+
+  L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: 'Kaart: <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK / Kadaster (BRT Achtergrondkaart)</a>'
+  }).addTo(map);
+
+  L.marker(CAMPING, {
+    icon: L.divIcon({className:"", html:'<div class="schatberg-icon">⛺</div>', iconSize:[30,30], iconAnchor:[15,15]}),
+    interactive: true
+  }).addTo(map).bindPopup("<b>Camping De Schatberg</b><br>ons startpunt");
+
+  // ---------- Data ----------
+  var vondsten = laadVondsten();
+  var markerLayer = {};
+
+  function laadVondsten(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){ return []; }
+  }
+  function bewaarVondsten(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(vondsten));
+  }
+  function catInfo(id){
+    for(var i=0;i<CATEGORIEEN.length;i++){ if(CATEGORIEEN[i].id===id) return CATEGORIEEN[i]; }
+    return CATEGORIEEN[CATEGORIEEN.length-1];
+  }
+
+  function maakIcon(catId){
+    var c = catInfo(catId);
+    return L.divIcon({
+      className:"",
+      html:'<div class="vondst-icon">'+c.emoji+'</div>',
+      iconSize:[30,30], iconAnchor:[15,15], popupAnchor:[0,-14]
+    });
+  }
+
+  function popupHTML(v){
+    var c = catInfo(v.categorie);
+    var datumTijd = (v.datum||"") + (v.tijd ? " "+v.tijd : "");
+    var html = '<div class="popup-titel">'+c.emoji+' '+escapeHTML(v.naam||c.label)+'</div>';
+    html += '<div class="popup-meta">'+escapeHTML(datumTijd)+'</div>';
+    if(v.foto){ html += '<img class="popup-foto" src="'+v.foto+'">'; }
+    if(v.notitie){ html += '<div>'+escapeHTML(v.notitie).replace(/\n/g,"<br>")+'</div>'; }
+    html += '<div class="popup-acties">'
+          + '<button class="popup-bewerk" onclick="window.__bewerkVondst(\''+v.id+'\')">✏️ Bewerken</button>'
+          + '<button class="popup-verwijder" onclick="window.__verwijderVondst(\''+v.id+'\')">🗑️ Verwijderen</button>'
+          + '</div>';
+    return html;
+  }
+
+  function escapeHTML(s){
+    return String(s).replace(/[&<>"']/g, function(m){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
+    });
+  }
+
+  function tekenVondst(v){
+    var m = L.marker([v.lat, v.lng], {icon: maakIcon(v.categorie)}).addTo(map);
+    m.bindPopup(popupHTML(v));
+    markerLayer[v.id] = m;
+  }
+
+  function verversMarker(v){
+    if(markerLayer[v.id]){
+      markerLayer[v.id].setIcon(maakIcon(v.categorie));
+      markerLayer[v.id].setPopupContent(popupHTML(v));
+    }
+  }
+
+  vondsten.forEach(tekenVondst);
+
+  // ---------- Formulier ----------
+  var overlay = document.getElementById("overlay");
+  var formTitel = document.getElementById("form-titel");
+  var vId = document.getElementById("v-id");
+  var vLat = document.getElementById("v-lat");
+  var vLng = document.getElementById("v-lng");
+  var vNaam = document.getElementById("v-naam");
+  var vDatum = document.getElementById("v-datum");
+  var vTijd = document.getElementById("v-tijd");
+  var vNotitie = document.getElementById("v-notitie");
+  var vFoto = document.getElementById("v-foto");
+  var fotoPreview = document.getElementById("foto-preview");
+  var catKiezer = document.getElementById("cat-kiezer");
+  var huidigeFotoData = null;
+  var huidigeCategorie = "overig";
+  var plaatsModusActief = false;
+
+  CATEGORIEEN.forEach(function(c){
+    var el = document.createElement("div");
+    el.className = "cat-optie";
+    el.textContent = c.emoji;
+    el.title = c.label;
+    el.dataset.cat = c.id;
+    el.onclick = function(){
+      huidigeCategorie = c.id;
+      Array.prototype.forEach.call(catKiezer.children, function(k){ k.classList.remove("actief"); });
+      el.classList.add("actief");
+    };
+    catKiezer.appendChild(el);
+  });
+
+  function zetActieveCategorie(id){
+    huidigeCategorie = id;
+    Array.prototype.forEach.call(catKiezer.children, function(k){
+      k.classList.toggle("actief", k.dataset.cat === id);
+    });
+  }
+
+  function pad(n){ return n<10 ? "0"+n : ""+n; }
+  function vandaag(){
+    var d = new Date();
+    return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  }
+  function nu(){
+    var d = new Date();
+    return pad(d.getHours())+":"+pad(d.getMinutes());
+  }
+
+  function openFormulierNieuw(latlng){
+    formTitel.textContent = "Nieuwe vondst";
+    vId.value = "";
+    vLat.value = latlng.lat;
+    vLng.value = latlng.lng;
+    vNaam.value = "";
+    vDatum.value = vandaag();
+    vTijd.value = nu();
+    vNotitie.value = "";
+    huidigeFotoData = null;
+    fotoPreview.style.display = "none";
+    fotoPreview.src = "";
+    zetActieveCategorie("overig");
+    overlay.classList.add("open");
+  }
+
+  function openFormulierBewerk(v){
+    formTitel.textContent = "Vondst bewerken";
+    vId.value = v.id;
+    vLat.value = v.lat;
+    vLng.value = v.lng;
+    vNaam.value = v.naam || "";
+    vDatum.value = v.datum || vandaag();
+    vTijd.value = v.tijd || nu();
+    vNotitie.value = v.notitie || "";
+    huidigeFotoData = v.foto || null;
+    if(huidigeFotoData){ fotoPreview.src = huidigeFotoData; fotoPreview.style.display = "block"; }
+    else { fotoPreview.style.display = "none"; fotoPreview.src = ""; }
+    zetActieveCategorie(v.categorie || "overig");
+    overlay.classList.add("open");
+  }
+
+  function sluitFormulier(){
+    overlay.classList.remove("open");
+  }
+
+  document.getElementById("btn-annuleren").onclick = sluitFormulier;
+
+  document.getElementById("btn-foto-kiezen").onclick = function(){ vFoto.click(); };
+  vFoto.onchange = function(){
+    var file = vFoto.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var img = new Image();
+      img.onload = function(){
+        var maxDim = 800;
+        var w = img.width, h = img.height;
+        if(w > h && w > maxDim){ h = Math.round(h * maxDim / w); w = maxDim; }
+        else if(h > maxDim){ w = Math.round(w * maxDim / h); h = maxDim; }
+        var canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        huidigeFotoData = canvas.toDataURL("image/jpeg", 0.7);
+        fotoPreview.src = huidigeFotoData;
+        fotoPreview.style.display = "block";
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  document.getElementById("btn-opslaan").onclick = function(){
+    var id = vId.value || ("v" + Date.now());
+    var v = {
+      id: id,
+      lat: parseFloat(vLat.value),
+      lng: parseFloat(vLng.value),
+      categorie: huidigeCategorie,
+      naam: vNaam.value.trim(),
+      datum: vDatum.value,
+      tijd: vTijd.value,
+      notitie: vNotitie.value.trim(),
+      foto: huidigeFotoData
+    };
+    var bestaatIndex = vondsten.findIndex(function(x){ return x.id === id; });
+    if(bestaatIndex >= 0){
+      vondsten[bestaatIndex] = v;
+      verversMarker(v);
+    } else {
+      vondsten.push(v);
+      tekenVondst(v);
+    }
+    bewaarVondsten();
+    sluitFormulier();
+  };
+
+  window.__bewerkVondst = function(id){
+    var v = vondsten.find(function(x){ return x.id === id; });
+    if(v) openFormulierBewerk(v);
+  };
+
+  window.__verwijderVondst = function(id){
+    if(!confirm("Deze vondst verwijderen?")) return;
+    vondsten = vondsten.filter(function(x){ return x.id !== id; });
+    bewaarVondsten();
+    if(markerLayer[id]){ map.removeLayer(markerLayer[id]); delete markerLayer[id]; }
+  };
+
+  // ---------- Nieuwe vondst plaatsen ----------
+  var btnNieuw = document.getElementById("btn-nieuw");
+  btnNieuw.onclick = function(){
+    plaatsModusActief = true;
+    btnNieuw.textContent = "📍 Klik op de kaart...";
+    document.getElementById("map").style.cursor = "crosshair";
+  };
+
+  map.on("click", function(e){
+    if(!plaatsModusActief) return;
+    plaatsModusActief = false;
+    btnNieuw.textContent = "➕ Nieuwe vondst";
+    document.getElementById("map").style.cursor = "";
+    openFormulierNieuw(e.latlng);
+  });
+
+  // ---------- Mijn locatie ----------
+  var locatieMarker = null;
+  document.getElementById("btn-locatie").onclick = function(){
+    if(!navigator.geolocation){
+      alert("Locatiebepaling wordt niet ondersteund door deze browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var ll = [pos.coords.latitude, pos.coords.longitude];
+      if(locatieMarker) map.removeLayer(locatieMarker);
+      locatieMarker = L.circleMarker(ll, {radius:8, color:"#1976d2", fillColor:"#1976d2", fillOpacity:0.8}).addTo(map);
+      map.setView(ll, 17);
+    }, function(){
+      alert("Kon je locatie niet bepalen. Controleer of locatietoegang is toegestaan.");
+    }, {enableHighAccuracy:true, timeout:8000});
+  };
+
+  // ---------- Export / Import ----------
+  document.getElementById("btn-export").onclick = function(){
+    var blob = new Blob([JSON.stringify(vondsten, null, 2)], {type:"application/json"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "natuurvondsten_schatberg_" + vandaag() + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  var importFile = document.getElementById("import-file");
+  document.getElementById("btn-import").onclick = function(){ importFile.click(); };
+  importFile.onchange = function(){
+    var file = importFile.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var ingelezen;
+      try{ ingelezen = JSON.parse(e.target.result); }
+      catch(err){ alert("Dit bestand kon niet worden gelezen als geldige vondsten-data."); return; }
+      if(!Array.isArray(ingelezen)){ alert("Ongeldig bestandsformaat."); return; }
+      var vervangen = confirm("Wil je de huidige vondsten VERVANGEN door dit bestand?\n\nOK = vervangen\nAnnuleren = toevoegen aan bestaande vondsten");
+      if(vervangen){
+        Object.keys(markerLayer).forEach(function(id){ map.removeLayer(markerLayer[id]); });
+        markerLayer = {};
+        vondsten = ingelezen;
+      } else {
+        var bestaandeIds = vondsten.map(function(v){ return v.id; });
+        ingelezen.forEach(function(v){
+          if(bestaandeIds.indexOf(v.id) === -1){ vondsten.push(v); }
+        });
+      }
+      bewaarVondsten();
+      vondsten.forEach(function(v){
+        if(!markerLayer[v.id]) tekenVondst(v);
+      });
+      importFile.value = "";
+    };
+    reader.readAsText(file);
+  };
+
+})();
+</script>
+</body>
+</html>
